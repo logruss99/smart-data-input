@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Data Input</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- Navigation Tabs -->
+    <nav class="bg-white border-b">
+        <div class="max-w-6xl mx-auto px-6 py-4 flex gap-4">
+            <a href="index.html" class="px-4 py-2 bg-blue-600 text-white rounded-lg font-semibold">
+                Input Data
+            </a>
+            <a href="data-view.html" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300">
+                View Data
+            </a>
+        </div>
+    </nav>
+
+    <div class="max-w-4xl mx-auto px-6 py-12 space-y-6">
+        <h1 class="text-3xl font-bold text-gray-900">Smart Data Input</h1>
+        
+        <form id="inputForm" class="space-y-2">
+            <div class="flex gap-2">
+                <input 
+                    type="text" 
+                    id="dataInput"
+                    placeholder="Type: 5 m, x_f = 10 m, $150, pH = 7.4..."
+                    class="flex-1 px-4 py-3 text-lg border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    autofocus
+                />
+                <button 
+                    type="submit"
+                    class="px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition"
+                >
+                    Add
+                </button>
+            </div>
+            
+            <div id="preview" class="hidden p-3 bg-gray-100 rounded-lg border"></div>
+            <div id="status" class="hidden p-3 rounded-lg"></div>
+        </form>
+
+        <div class="p-4 bg-blue-50 rounded-lg border border-blue-200">
+            <h3 class="font-semibold mb-2">Try these examples:</h3>
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm">
+                <button type="button" onclick="setInput('5 m')" class="text-left hover:underline text-blue-600">5 m</button>
+                <button type="button" onclick="setInput('x_f = 10 m')" class="text-left hover:underline text-blue-600">x_f = 10 m</button>
+                <button type="button" onclick="setInput('$150.50')" class="text-left hover:underline text-blue-600">$150.50</button>
+                <button type="button" onclick="setInput('pH = 7.4')" class="text-left hover:underline text-blue-600">pH = 7.4</button>
+                <button type="button" onclick="setInput('v_i = 25 m/s')" class="text-left hover:underline text-blue-600">v_i = 25 m/s</button>
+                <button type="button" onclick="setInput('3.5%')" class="text-left hover:underline text-blue-600">3.5%</button>
+            </div>
+        </div>
+
+        <div id="recentEntries" class="space-y-2">
+            <h3 class="text-lg font-semibold">Recent Entries</h3>
+            <div id="recentList" class="text-sm text-gray-600">No entries yet</div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://127.0.0.1:8000';
+
+        const domainColors = {
+            physics: 'bg-blue-100 text-blue-800 border-blue-300',
+            chemistry: 'bg-green-100 text-green-800 border-green-300',
+            biology: 'bg-purple-100 text-purple-800 border-purple-300',
+            finance: 'bg-yellow-100 text-yellow-800 border-yellow-300',
+            unknown: 'bg-gray-100 text-gray-800 border-gray-300',
+        };
+
+        let debounceTimer;
+
+        // Load existing data on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            displayRecentEntries();
+        });
+
+        // Live preview as you type
+        document.getElementById('dataInput').addEventListener('input', (e) => {
+            clearTimeout(debounceTimer);
+            const input = e.target.value.trim();
+            
+            if (!input) {
+                document.getElementById('preview').classList.add('hidden');
+                return;
+            }
+
+            debounceTimer = setTimeout(async () => {
+                try {
+                    const response = await fetch(`${API_URL}/parse`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ input })
+                    });
+                    const data = await response.json();
+                    showPreview(data);
+                } catch (error) {
+                    console.error('Parse error:', error);
+                    showStatus('Cannot connect to backend. Make sure Python server is running.', 'error');
+                }
+            }, 300);
+        });
+
+        // Submit form
+        document.getElementById('inputForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('dataInput').value.trim();
+            
+            if (!input) return;
+
+            try {
+                const response = await fetch(`${API_URL}/parse`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ input })
+                });
+                const data = await response.json();
+                
+                if (data.domain !== 'unknown') {
+                    // Save to localStorage
+                    saveEntry(data);
+                    
+                    // Clear input
+                    document.getElementById('dataInput').value = '';
+                    document.getElementById('preview').classList.add('hidden');
+                    
+                    // Show success
+                    showStatus(`✓ Added: ${data.value} ${data.unit || ''} → ${data.domain} / ${data.category}`, 'success');
+                    
+                    // Update recent list
+                    displayRecentEntries();
+                } else {
+                    showStatus('⚠ Could not categorize this input', 'warning');
+                }
+            } catch (error) {
+                console.error('Submit error:', error);
+                showStatus('❌ Backend not running. Start: python parser.py', 'error');
+            }
+        });
+
+        function showPreview(data) {
+            const preview = document.getElementById('preview');
+            const colorClass = domainColors[data.domain] || domainColors.unknown;
+            
+            preview.innerHTML = `
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-1 rounded text-xs font-semibold ${colorClass}">${data.domain}</span>
+                    <span class="text-sm">→</span>
+                    <span class="font-semibold">${data.category}</span>
+                    ${data.variable ? `<span class="px-2 py-1 bg-gray-200 rounded text-xs">${data.variable === 'i' ? 'initial' : 'final'}</span>` : ''}
+                    <span class="ml-auto text-sm text-gray-500">${data.value} ${data.unit || ''}</span>
+                </div>
+            `;
+            preview.classList.remove('hidden');
+        }
+
+        function showStatus(message, type) {
+            const status = document.getElementById('status');
+            const colors = {
+                success: 'bg-green-100 text-green-800 border-green-300',
+                error: 'bg-red-100 text-red-800 border-red-300',
+                warning: 'bg-yellow-100 text-yellow-800 border-yellow-300'
+            };
+            
+            status.className = `p-3 rounded-lg border ${colors[type]}`;
+            status.textContent = message;
+            status.classList.remove('hidden');
+            
+            setTimeout(() => status.classList.add('hidden'), 3000);
+        }
+
+        function saveEntry(data) {
+            let entries = JSON.parse(localStorage.getItem('dataEntries') || '[]');
+            entries.push({
+                ...data,
+                timestamp: new Date().toISOString()
+            });
+            localStorage.setItem('dataEntries', JSON.stringify(entries));
+        }
+
+        function displayRecentEntries() {
+            const entries = JSON.parse(localStorage.getItem('dataEntries') || '[]');
+            const recent = entries.slice(-5).reverse();
+            
+            if (recent.length === 0) {
+                document.getElementById('recentList').innerHTML = '<p class="text-gray-500">No entries yet</p>';
+                return;
+            }
+            
+            const html = recent.map(entry => {
+                const colorClass = domainColors[entry.domain];
+                return `
+                    <div class="flex items-center gap-2 p-2 bg-white border rounded">
+                        <span class="px-2 py-1 rounded text-xs ${colorClass}">${entry.domain}</span>
+                        <span class="text-sm font-semibold">${entry.category}:</span>
+                        <span class="text-sm">${entry.value} ${entry.unit || ''}</span>
+                    </div>
+                `;
+            }).join('');
+            
+            document.getElementById('recentList').innerHTML = html;
+        }
+
+        function setInput(value) {
+            document.getElementById('dataInput').value = value;
+            document.getElementById('dataInput').dispatchEvent(new Event('input'));
+            document.getElementById('dataInput').focus();
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Data View - Smart Data Input</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- Navigation Tabs -->
+    <nav class="bg-white border-b">
+        <div class="max-w-6xl mx-auto px-6 py-4 flex gap-4">
+            <a href="index.html" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300">
+                Input Data
+            </a>
+            <a href="data-view.html" class="px-4 py-2 bg-blue-600 text-white rounded-lg font-semibold">
+                View Data
+            </a>
+        </div>
+    </nav>
+
+    <div class="max-w-6xl mx-auto px-6 py-12 space-y-6">
+        <div class="flex justify-between items-center">
+            <h1 class="text-3xl font-bold text-gray-900">Organized Data</h1>
+            <button onclick="clearAllData()" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700">
+                Clear All
+            </button>
+        </div>
+
+        <div id="dataContainer" class="space-y-6"></div>
+        
+        <div id="emptyState" class="hidden text-center py-12">
+            <p class="text-gray-500 text-lg">No data yet</p>
+            <a href="index.html" class="text-blue-600 hover:underline">Go to Input tab to add data</a>
+        </div>
+    </div>
+
+    <script>
+        const domainColors = {
+            physics: 'bg-blue-100 text-blue-800 border-blue-300',
+            chemistry: 'bg-green-100 text-green-800 border-green-300',
+            biology: 'bg-purple-100 text-purple-800 border-purple-300',
+            finance: 'bg-yellow-100 text-yellow-800 border-yellow-300',
+        };
+
+        window.addEventListener('DOMContentLoaded', () => {
+            renderData();
+        });
+
+        function renderData() {
+            const entries = JSON.parse(localStorage.getItem('dataEntries') || '[]');
+            
+            if (entries.length === 0) {
+                document.getElementById('emptyState').classList.remove('hidden');
+                return;
+            }
+
+            const container = document.getElementById('dataContainer');
+            const domains = ['physics', 'chemistry', 'biology', 'finance'];
+            
+            let html = '';
+            
+            domains.forEach(domain => {
+                const domainEntries = entries.filter(e => e.domain === domain);
+                if (domainEntries.length === 0) return;
+                
+                const colorClass = domainColors[domain];
+                
+                html += `
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <h2 class="text-2xl font-bold mb-4 capitalize flex items-center gap-2">
+                            <span class="px-3 py-1 rounded text-lg ${colorClass}">${domain}</span>
+                            <span class="text-sm text-gray-500 font-normal">(${domainEntries.length} entries)</span>
+                        </h2>
+                        
+                        <div class="overflow-x-auto">
+                            <table class="w-full">
+                                <thead>
+                                    <tr class="border-b">
+                                        <th class="text-left py-2 px-4">Category</th>
+                                        <th class="text-left py-2 px-4">Value</th>
+                                        <th class="text-left py-2 px-4">Unit</th>
+                                        <th class="text-left py-2 px-4">Variable</th>
+                                        <th class="text-left py-2 px-4">Raw Input</th>
+                                        <th class="text-left py-2 px-4">Time</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                `;
+                
+                domainEntries.forEach(entry => {
+                    const time = new Date(entry.timestamp).toLocaleString();
+                    html += `
+                        <tr class="border-b hover:bg-gray-50">
+                            <td class="py-3 px-4 font-semibold">${entry.category}</td>
+                            <td class="py-3 px-4 text-lg font-bold">${entry.value}</td>
+                            <td class="py-3 px-4 text-gray-600">${entry.unit || '-'}</td>
+                            <td class="py-3 px-4">
+                                ${entry.variable ? `<span class="px-2 py-1 bg-gray-200 rounded text-xs">${entry.variable === 'i' ? 'initial' : 'final'}</span>` : '-'}
+                            </td>
+                            <td class="py-3 px-4 text-sm text-gray-500">${entry.raw_input}</td>
+                            <td class="py-3 px-4 text-xs text-gray-400">${time}</td>
+                        </tr>
+                    `;
+                });
+                
+                html += `
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            container.innerHTML = html;
+        }
+
+        function clearAllData() {
+            if (confirm('Are you sure you want to delete all data?')) {
+                localStorage.removeItem('dataEntries');
+                location.reload();
+            }
+        }
+    </script>
+</body>
+</html>
